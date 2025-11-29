@@ -1,0 +1,12 @@
+.example-component {
+  padding: 2rem;
+  margin: 1rem 0;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background-color: #f9f9f9;
+}
+
+.example-component h1 {
+  color: #333;
+  margin-bottom: 1rem;
+}

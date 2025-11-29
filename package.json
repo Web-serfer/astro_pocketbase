@@ -1,0 +1,38 @@
+{
+  "name": "astro-pocketbase-monorepo",
+  "version": "1.0.0",
+  "description": "Монорепозиторий для Astro frontend и PocketBase backend",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently \"bun --cwd frontend dev\" \"bun run dev:backend\"",
+    "dev:all": "concurrently \"bun --cwd frontend maildev\" \"bun run dev:backend:smtp\" \"bun --cwd frontend dev\"",
+    "dev:frontend": "bun --cwd frontend dev",
+    "dev:backend": "cd backend && cross-env SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_SECURE=false SMTP_FROM_ADDRESS=noreply@localhost ./pocketbase.exe serve --http=127.0.0.1:8090",
+    "dev:backend:smtp": "cd backend && cross-env SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_SECURE=false SMTP_SKIP_VERIFY=true SMTP_DEBUG=true SMTP_FROM_ADDRESS=noreply@localhost SMTP_FROM_NAME='Local Test App' ./pocketbase.exe serve --http=127.0.0.1:8090",
+    "build": "bun --cwd frontend build",
+    "start": "concurrently \"bun --cwd frontend preview\" \"bun run start:backend\"",
+    "start:frontend": "bun --cwd frontend preview",
+    "start:backend": "cd backend && ./pocketbase.exe serve --http=127.0.0.1:8090",
+    "setup": "bun install && cd frontend && bun install"
+  },
+  "keywords": [
+    "astro",
+    "pocketbase",
+    "monorepo"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^8.2.0",
+    "cross-env": "10.1.0",
+    "sqlite3": "5.1.7"
+  },
+  "workspaces": [
+    "frontend"
+  ],
+  "dependencies": {
+    "@astrojs/node": "9.5.1",
+    "astro-icon": "1.1.5",
+    "nodemailer": "7.0.11"
+  }
+}

@@ -1,0 +1,247 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import ReviewForm from '@components/reviews/ReviewForm.astro';
+import Toast from '@components/Toast.astro';
+
+// Проверяем аутентификацию через Astro.locals
+const user = Astro.locals.user;
+const authenticated = !!user;
+---
+
+<Layout>
+  <div class="max-w-2xl mx-auto mt-10">
+    <h1 class="text-3xl text-center font-bold mb-6">Отзывы</h1>
+
+    {authenticated ? (
+      <div class="mb-8">
+        <h2 class="text-xl font-semibold mb-4">Оставить отзыв</h2>
+        <form id="review-form" class="bg-white p-6 rounded-lg shadow-md">
+          <div class="mb-4">
+            <label for="title" class="block text-gray-700 font-medium mb-2">Заголовок</label>
+            <input
+              type="text"
+              id="title"
+              name="title"
+              required
+              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Краткое описание отзыва"
+            />
+          </div>
+
+          <div class="mb-4">
+            <label for="content" class="block text-gray-700 font-medium mb-2">Отзыв</label>
+            <textarea
+              id="content"
+              name="content"
+              required
+              rows="4"
+              class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              placeholder="Ваш подробный отзыв"
+            ></textarea>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-gray-700 font-medium mb-2">Оценка</label>
+            <div class="flex space-x-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <div class="radio-star">
+                  <input
+                    type="radio"
+                    id={`rating-${star}`}
+                    name="rating"
+                    value={star}
+                    required
+                    class="sr-only"
+                  />
+                  <label
+                    for={`rating-${star}`}
+                    class="cursor-pointer text-2xl hover:text-yellow-500"
+                  >
+                    ★
+                  </label>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition-colors shadow-md hover:shadow-lg hover:cursor-pointer"
+          >
+            Опубликовать отзыв
+          </button>
+        </form>
+      </div>
+    ) : (
+      <div class="mb-8 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-center">
+        <p class="text-yellow-700">Чтобы оставить отзыв, пожалуйста, <a href="/login" class="text-blue-600 hover:text-blue-800 font-medium">войдите</a> в систему.</p>
+      </div>
+    )}
+
+    <div id="toast-container"></div>
+
+    <div>
+      <h2 class="text-xl font-semibold mb-4">Все отзывы</h2>
+      <div id="reviews-container">
+        <p class="text-gray-500">Загрузка отзывов...</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Функция для загрузки отзывов
+    async function loadReviews() {
+      try {
+        const response = await fetch('/api/reviews');
+
+        if (response.ok) {
+          const data = await response.json();
+          const container = document.getElementById('reviews-container');
+
+          if (data.reviews && data.reviews.length > 0) {
+            // Создаем HTML для каждого отзыва
+            const reviewsHtml = data.reviews.map(review => {
+              const filledStars = '★'.repeat(review.rating);
+              const emptyStars = '☆'.repeat(5 - review.rating);
+              const starsHtml = filledStars + emptyStars;
+
+              return `
+              <div class="bg-white p-6 rounded-lg shadow-md mb-4">
+                <div class="flex justify-between items-start">
+                  <h3 class="text-lg font-semibold text-gray-800">${review.title}</h3>
+                  <div class="flex text-yellow-500">
+                    ${starsHtml}
+                  </div>
+                </div>
+
+                <p class="text-gray-600 mt-2">${review.content}</p>
+
+                <div class="mt-4 text-sm text-gray-500 flex justify-between">
+                  <span>Автор: ${review.author}</span>
+                  <span>${new Date(review.createdAt).toLocaleDateString('ru-RU')}</span>
+                </div>
+              </div>
+            `;
+            }).join('');
+
+            container.innerHTML = reviewsHtml;
+          } else {
+            container.innerHTML = '<div class="text-center py-10 text-gray-500">Пока нет отзывов. Будьте первым, кто оставит отзыв!</div>';
+          }
+        } else {
+          const errorData = await response.json();
+          document.getElementById('reviews-container').innerHTML = '<div class="text-center py-10 text-gray-500">Пока нет отзывов. Будьте первым, кто оставит отзыв!</div>';
+          showToast('❌ ' + (errorData.error || 'Ошибка при загрузке отзывов'), true);
+        }
+      } catch (error) {
+        console.error('Ошибка при загрузке отзывов:', error);
+        document.getElementById('reviews-container').innerHTML = '<div class="text-center py-10 text-gray-500">Пока нет отзывов. Будьте первым, кто оставит отзыв!</div>';
+        showToast('❌ ' + (error.message || 'Ошибка при загрузке отзывов'), true);
+      }
+    }
+
+    // Загружаем отзывы при загрузке страницы
+    loadReviews();
+
+    // Добавляем обработчик для повторной попытки загрузки при ошибке
+    function retryLoadReviews() {
+      const retryBtn = document.getElementById('retry-btn');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', function() {
+          loadReviews();
+        });
+      }
+    }
+
+    // Функция для отображения toast-уведомления (реализация как на странице профиля)
+    function showToast(text, isError = false) {
+      const toastContainer = document.getElementById('toast-container');
+      if (!toastContainer) return;
+
+      // Удаляем предыдущие тосты
+      document.querySelectorAll('[data-toast]').forEach(toast => toast.remove());
+
+      // Определяем цвет фона в зависимости от типа уведомления
+      const bgColor = isError ? 'bg-red-600' : 'bg-green-600';
+
+      const toast = document.createElement('div');
+      toast.className = `toast fixed top-6 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-xl flex items-center gap-3 text-white transition-all duration-500 opacity-0 translate-y-[-20px] ${bgColor}`;
+      toast.setAttribute('data-toast', '');
+
+      toast.innerHTML = `
+        <span class="font-medium">${text}</span>
+        <button class="ml-2 text-xl font-bold cursor-pointer close-toast hover:opacity-70" style="line-height: 1;">&times;</button>
+      `;
+
+      toastContainer.appendChild(toast);
+
+      // Анимация появления
+      requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-[-20px]'));
+
+      // Закрытие по кнопке
+      const closeButton = toast.querySelector('.close-toast');
+      if (closeButton) {
+        closeButton.addEventListener('click', function() {
+          toast.classList.add('opacity-0', 'translate-y-[-20px]');
+          setTimeout(() => toast.remove(), 300);
+        });
+      }
+
+      // Автоматическое закрытие через 5 секунд
+      setTimeout(() => {
+        if (toast.parentNode && toastContainer.contains(toast)) {
+          toast.classList.add('opacity-0', 'translate-y-[-20px]');
+          setTimeout(() => toast.remove(), 300);
+        }
+      }, 5000);
+    }
+
+    // Обработчик отправки формы отзыва
+    async function handleReviewSubmit(event) {
+      event.preventDefault();
+      const form = document.getElementById('review-form');
+      const formData = new FormData(form);
+
+      const title = formData.get('title');
+      const content = formData.get('content');
+      const rating = formData.get('rating');
+
+      console.log('Новый отзыв:', { title, content, rating });
+
+      try {
+        const response = await fetch('/api/reviews', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title,
+            content,
+            rating
+          })
+        });
+
+        if (response.ok) {
+          showToast('✅ Отзыв успешно создан');
+          form.reset(); // Очищаем форму
+          loadReviews(); // Обновляем список отзывов
+        } else {
+          const errorData = await response.json();
+          showToast('❌ ' + (errorData.error || 'Ошибка при отправке отзыва'), true);
+        }
+      } catch (error) {
+        console.error('Ошибка при отправке отзыва:', error);
+        showToast('❌ Ошибка при отправке отзыва', true);
+      }
+    }
+
+    // Назначаем обработчик формы
+    document.addEventListener('DOMContentLoaded', function() {
+      const reviewForm = document.getElementById('review-form');
+      if (reviewForm) {
+        reviewForm.addEventListener('submit', handleReviewSubmit);
+      }
+      retryLoadReviews();
+    });
+  </script>
+</Layout>

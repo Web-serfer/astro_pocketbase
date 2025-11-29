@@ -1,0 +1,25 @@
+---
+interface Props {
+  reviews: Array<{
+    id: string;
+    title: string;
+    content: string;
+    rating: number;
+    author: string;
+    createdAt: string;
+  }>;
+}
+
+const { reviews } = Astro.props;
+import ReviewItem from '@components/reviews/ReviewItem.astro';
+---
+
+<div class="reviews-list">
+  {reviews.length > 0 ? (
+    reviews.map(review => <ReviewItem review={review} />)
+  ) : (
+    <div class="text-center py-10 text-gray-500">
+      Пока нет отзывов. Будьте первым, кто оставит отзыв!
+    </div>
+  )}
+</div>

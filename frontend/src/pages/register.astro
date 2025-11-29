@@ -1,0 +1,190 @@
+---
+import { Icon } from 'astro-icon/components';
+import Layout from '@/layouts/Layout.astro';
+import Button from '@components/Button.astro';
+
+let errorMessage = null;
+let successMessage = null;
+
+// Серверная часть
+if (Astro.request.method === "POST") {
+    const formData = await Astro.request.formData();
+    const nameRaw = formData.get("name");
+    const emailRaw = formData.get("email");
+    const passwordRaw = formData.get("password");
+    const passwordConfirmRaw = formData.get("passwordConfirm");
+
+    if (nameRaw === null || emailRaw === null || passwordRaw === null || passwordConfirmRaw === null) {
+        errorMessage = "Все поля обязательны для заполнения";
+    } else {
+        const name = nameRaw as string;
+        const email = emailRaw as string;
+        const password = passwordRaw as string;
+        const passwordConfirm = passwordConfirmRaw as string;
+
+        try {
+            // Проверяем, что пароли совпадают
+            if (password !== passwordConfirm) {
+                errorMessage = "Пароли не совпадают";
+            } else {
+                const PocketBase = (await import('pocketbase')).default;
+                // ВАЖНО: Убедитесь, что адрес правильный (127.0.0.1 для локальной разработки)
+                const pb = new PocketBase(import.meta.env.POCKETBASE_URL || 'http://127.0.0.1:8090');
+
+                // 1. Создаем пользователя
+                await pb.collection("users").create({
+                    name,
+                    email,
+                    password,
+                    passwordConfirm,
+                    emailVisibility: true, // Хорошая практика делать email видимым для самого юзера
+                });
+
+                // 2. ОТПРАВЛЯЕМ ПИСЬМО (Вот этой строки не хватало)
+                // Письмо уйдет в Maildev
+                await pb.collection("users").requestVerification(email);
+
+                successMessage = "Регистрация прошла успешно! На ваш email отправлена ссылка для подтверждения. Пожалуйста, проверьте почту (Maildev).";
+            }
+        } catch (e: any) {
+            console.error("Ошибка регистрации:", e);
+            // PocketBase часто возвращает ошибку в поле data, попробуем достать детали
+            const apiError = e.data?.data;
+            if (apiError) {
+                // Если есть детализация по полям (например, email уже занят)
+                errorMessage = Object.values(apiError).map((err: any) => err.message).join(', ');
+            } else {
+                errorMessage = e.message || "Ошибка при регистрации.";
+            }
+        }
+    }
+}
+---
+
+<!-- Разметка Layout остается такой же, как у вас -->
+<Layout>
+    <div class="max-w-md mx-auto mt-10 p-6 bg-white rounded-lg shadow-md">
+        <h1 class="text-2xl font-bold mb-6 text-center">Создать аккаунт</h1>
+        {errorMessage && (
+                <div class="mb-4 p-3 bg-red-100 text-red-700 rounded-lg">
+                    {errorMessage}
+                </div>
+        )}
+        {!successMessage ? (
+                <form method="POST" class="space-y-4">
+                    <!-- Поля ввода (Имя, Email, Пароль) остаются без изменений -->
+                    <div>
+                        <label for="name" class="block text-gray-700 mb-1">Имя</label>
+                        <input type="text" id="name" name="name" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div>
+                        <label for="email" class="block text-gray-700 mb-1">Email</label>
+                        <input type="email" id="email" name="email" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div>
+                        <label for="password" class="block text-gray-700 mb-1">Пароль</label>
+                        <div class="relative">
+                            <input
+                                type="password"
+                                id="password"
+                                name="password"
+                                required
+                                class="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                placeholder="Придумайте пароль"
+                            />
+                            <button
+                                type="button"
+                                id="togglePassword"
+                                class="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center justify-center w-5 h-5 hover:cursor-pointer"
+                                aria-label="Переключить видимость пароля"
+                            >
+                                <Icon name="eye-closed" class="w-5 h-5 text-gray-500" id="eye-closed" />
+                                <Icon name="eye" class="w-5 h-5 text-gray-500 hidden" id="eye-open" />
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="passwordConfirm" class="block text-gray-700 mb-1">Подтвердите пароль</label>
+                        <div class="relative">
+                            <input
+                                type="password"
+                                id="passwordConfirm"
+                                name="passwordConfirm"
+                                required
+                                class="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                placeholder="Повторите пароль"
+                            />
+                            <button
+                                type="button"
+                                id="togglePasswordConfirm"
+                                class="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center justify-center w-5 h-5 hover:cursor-pointer"
+                                aria-label="Переключить видимость подтверждения пароля"
+                            >
+                                <Icon name="eye-closed" class="w-5 h-5 text-gray-500" id="eye-closed-confirm" />
+                                <Icon name="eye" class="w-5 h-5 text-gray-500 hidden" id="eye-open-confirm" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <Button type="submit" variant="success" size="md" className="w-full py-3">
+                        Зарегистрироваться
+                    </Button>
+                </form>
+        ) : (
+                <div class="text-center">
+                    <p class="text-green-700 mb-4">{successMessage}</p>
+                    <a href="/login" class="text-blue-600 hover:text-blue-800 font-medium inline-block">Войти в систему</a>
+                </div>
+        )}
+    </div>
+</Layout>
+
+<script>
+    // Обработчик для показа/скрытия пароля
+    const togglePassword = document.getElementById('togglePassword');
+    const passwordInput = document.getElementById('password');
+    const eyeOpen = document.getElementById('eye-open');
+    const eyeClosed = document.getElementById('eye-closed');
+
+    if (togglePassword && passwordInput && eyeOpen && eyeClosed) {
+        togglePassword.addEventListener('click', function() {
+            const isPassword = passwordInput.getAttribute('type') === 'password';
+
+            // Переключаем тип поля ввода
+            passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
+
+            // Переключаем видимость иконок
+            if (isPassword) {
+                eyeOpen.classList.remove('hidden');
+                eyeClosed.classList.add('hidden');
+            } else {
+                eyeOpen.classList.add('hidden');
+                eyeClosed.classList.remove('hidden');
+            }
+        });
+    }
+
+    // Обработчик для показа/скрытия подтверждения пароля
+    const togglePasswordConfirm = document.getElementById('togglePasswordConfirm');
+    const passwordConfirmInput = document.getElementById('passwordConfirm');
+    const eyeOpenConfirm = document.getElementById('eye-open-confirm');
+    const eyeClosedConfirm = document.getElementById('eye-closed-confirm');
+
+    if (togglePasswordConfirm && passwordConfirmInput && eyeOpenConfirm && eyeClosedConfirm) {
+        togglePasswordConfirm.addEventListener('click', function() {
+            const isPassword = passwordConfirmInput.getAttribute('type') === 'password';
+
+            // Переключаем тип поля ввода
+            passwordConfirmInput.setAttribute('type', isPassword ? 'text' : 'password');
+
+            // Переключаем видимость иконок
+            if (isPassword) {
+                eyeOpenConfirm.classList.remove('hidden');
+                eyeClosedConfirm.classList.add('hidden');
+            } else {
+                eyeOpenConfirm.classList.add('hidden');
+                eyeClosedConfirm.classList.remove('hidden');
+            }
+        });
+    }
+</script>

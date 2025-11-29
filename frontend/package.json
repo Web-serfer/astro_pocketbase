@@ -1,0 +1,25 @@
+{
+  "name": "@repo/frontend",
+  "type": "module",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "astro dev --port 3000",
+    "maildev": "maildev --web 1080 --smtp 1025",
+    "dev-all": "concurrently \"bun run maildev\" \"bun run dev\" \"cd ../backend && ./pocketbase.exe serve\"",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.17",
+    "astro": "^5.16.1",
+    "astro-icon": "1.1.5",
+    "pocketbase": "^0.21.1",
+    "tailwindcss": "^4.1.17"
+  },
+  "private": true,
+  "devDependencies": {
+    "concurrently": "9.2.1",
+    "maildev": "2.2.1"
+  }
+}

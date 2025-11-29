@@ -1,0 +1,330 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import Button from '@/components/Button.astro';
+
+// 1. ПОЛУЧЕНИЕ ПОЛЬЗОВАТЕЛЯ
+const user = Astro.locals.user;
+if (!user) {
+    return Astro.redirect('/login');
+}
+
+const PB_URL = import.meta.env.POCKETBASE_URL || 'http://127.0.0.1:8090';
+
+// 2. ПОЛУЧЕНИЕ СВЕЖИХ ДАННЫХ (ТОЛЬКО GET)
+const PocketBase = (await import('pocketbase')).default;
+const pb = new PocketBase(PB_URL);
+pb.authStore.loadFromCookie(Astro.request.headers.get('cookie') || '');
+
+let currentUser = user;
+try {
+    if (pb.authStore.isValid) {
+        currentUser = await pb.collection('users').getOne(user.id);
+    }
+} catch(e) { console.error(e); }
+
+// URL аватара
+let avatarUrl = '';
+const hasAvatar = currentUser.avatar && currentUser.avatar.length > 0;
+
+if (hasAvatar) {
+    avatarUrl = `${PB_URL}/api/files/${currentUser.collectionId}/${currentUser.id}/${currentUser.avatar}?thumb=300x300&t=${Date.now()}`;
+} else {
+    avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.name || currentUser.email)}&background=random&color=fff&size=256`;
+}
+---
+
+<Layout>
+    <div class="max-w-4xl mx-auto mt-6 px-4 mb-20 relative">
+
+        <div id="toast-container"></div>
+
+        <div class="bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
+            <!-- БАННЕР -->
+            <div class="h-48 bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none"></div>
+            </div>
+
+            <div class="px-8 pb-10">
+                <div class="relative flex flex-col sm:flex-row items-start sm:items-end -mt-20 mb-8">
+
+                    <!-- === АВАТАР === -->
+                    <div class="relative z-10 group w-40 h-40">
+                        <label class="block w-full h-full relative cursor-pointer rounded-full border-[6px] border-white shadow-xl bg-white overflow-hidden group-hover:border-blue-100 transition-colors">
+                            <img
+                                    id="avatar-preview"
+                                    src={avatarUrl}
+                                    alt="Profile"
+                                    class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+
+                            <!-- Оверлей -->
+                            <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center text-white backdrop-blur-[2px]">
+                                <svg class="w-8 h-8 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                <span class="text-xs font-semibold uppercase tracking-wider">Сменить</span>
+                            </div>
+
+                            <!-- Таймер -->
+                            <div id="upload-timer-badge" class="absolute inset-0 bg-blue-600/90 hidden flex-col items-center justify-center text-white z-40">
+                                <span class="text-2xl font-bold" id="timer-count">5</span>
+                                <span class="text-[10px] uppercase font-bold tracking-widest mt-1">Сохранение</span>
+                                <svg class="animate-spin h-5 w-5 text-white mt-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                            </div>
+
+                            <input type="file" id="avatar-input" class="hidden" accept="image/*">
+                        </label>
+                    </div>
+
+                    <!-- Инфо справа -->
+                    <div class="mt-4 sm:mt-0 sm:ml-6 sm:mb-2 text-center sm:text-left z-0 flex-1">
+                        <h1 class="text-3xl font-extrabold text-gray-900 leading-tight">
+                            {currentUser.name || 'Пользователь'}
+                        </h1>
+                        <p class="text-gray-500 font-medium text-lg">{currentUser.email}</p>
+                    </div>
+                </div>
+
+                <hr class="border-gray-100 my-8" />
+
+                <!-- === ФОРМА === -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-12">
+                    <div class="lg:col-span-1">
+                        <h3 class="text-lg font-bold text-gray-900">Анкета</h3>
+                        <p class="text-gray-500 mt-2 text-sm leading-relaxed">
+                            Заполните информацию о себе. <br>
+                            Кнопка сохранения станет активной после внесения изменений.
+                        </p>
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <form id="profile-form" class="space-y-6">
+                            <input type="hidden" name="action" value="update-profile" />
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                <!-- ИМЯ -->
+                                <div>
+                                    <label for="name" class="block text-sm font-semibold text-gray-700 mb-2">Имя</label>
+                                    <input
+                                            type="text"
+                                            id="name"
+                                            name="name"
+                                            value={currentUser.name || ''}
+                                            class="monitor-change w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                                            placeholder="Иван Петров"
+                                    />
+                                </div>
+
+                                <!-- ТЕЛЕФОН -->
+                                <div>
+                                    <label for="phone" class="block text-sm font-semibold text-gray-700 mb-2">Телефон</label>
+                                    <input
+                                            type="tel"
+                                            id="phone"
+                                            name="phone"
+                                            value={currentUser.phone || ''}
+                                            class="monitor-change w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                                            placeholder="+7 (999) 000-00-00"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- О СЕБЕ -->
+                            <div>
+                                <label for="bio" class="block text-sm font-semibold text-gray-700 mb-2">О себе</label>
+                                <textarea
+                                        id="bio"
+                                        name="bio"
+                                        rows="5"
+                                        class="monitor-change w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none"
+                                        placeholder="Ваши навыки, хобби или должность..."
+                                >{currentUser.bio || ''}</textarea>
+                            </div>
+
+                            <div class="pt-4 flex justify-end">
+                                <div id="save-btn-wrapper">
+                                    <Button
+                                        type="submit"
+                                        id="save-btn-inner"
+                                        disabled
+                                        variant="primary"
+                                        size="md"
+                                        className="px-8 py-3 rounded-lg shadow-md font-medium transition-all duration-200"
+                                    >
+                                        Сохранить изменения
+                                    </Button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</Layout>
+
+<script>
+    // --- ПЕРЕМЕННЫЕ ---
+    const avatarInput = document.getElementById('avatar-input') as HTMLInputElement;
+    const avatarPreview = document.getElementById('avatar-preview') as HTMLImageElement;
+    const timerBadge = document.getElementById('upload-timer-badge');
+    const timerCount = document.getElementById('timer-count');
+    const toastContainer = document.getElementById('toast-container');
+
+    const profileForm = document.getElementById('profile-form') as HTMLFormElement;
+    const saveBtnWrapper = document.getElementById('save-btn-wrapper');
+    let saveBtn = saveBtnWrapper?.querySelector('button, input[type="submit"]') as HTMLButtonElement | HTMLInputElement;
+    const inputs = document.querySelectorAll('.monitor-change') as NodeListOf<HTMLInputElement | HTMLTextAreaElement>;
+
+    let uploadTimeout, countdownInterval;
+    let initialValues: Record<string, string> = {};
+
+    // --- УВЕДОМЛЕНИЯ ---
+    function showToast(text, isError = false) {
+        if (!toastContainer) return;
+        const toast = document.createElement('div');
+        toast.className = `fixed top-6 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-xl flex items-center gap-3 text-white transition-all duration-500 opacity-0 translate-y-[-20px] ${isError ? 'bg-red-600' : 'bg-green-600'}`;
+        toast.innerHTML = `<span class="font-medium">${text}</span>`;
+        toastContainer.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-[-20px]'));
+        setTimeout(() => {
+            toast.classList.add('opacity-0', 'translate-y-[-20px]');
+            setTimeout(() => toast.remove(), 500);
+        }, 3000);
+    }
+
+    // --- ОТПРАВКА ДАННЫХ В API ---
+    async function sendData(formData) {
+        try {
+            // ИЗМЕНЕНИЕ: Теперь мы отправляем запрос не на саму страницу, а в API
+            const res = await fetch('/api/profile', { method: 'POST', body: formData });
+            const json = await res.json();
+            return json;
+        } catch (e) {
+            console.error(e);
+            return { success: false, error: 'Ошибка сети' };
+        }
+    }
+
+    // --- ЛОГИКА АКТИВАЦИИ КНОПКИ ---
+    inputs.forEach(input => { initialValues[input.name] = input.value; });
+
+    const updateSaveButton = () => {
+        saveBtn = saveBtnWrapper?.querySelector('button, input[type="submit"]') as HTMLButtonElement | HTMLInputElement;
+    };
+
+    const checkChanges = () => {
+        updateSaveButton(); // Обновляем ссылку на кнопку при каждом вызове
+
+        let hasChanges = false;
+        inputs.forEach(input => {
+            if (input.value !== initialValues[input.name]) hasChanges = true;
+        });
+
+        if (hasChanges) {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        } else {
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+    };
+
+    inputs.forEach(input => input.addEventListener('input', checkChanges));
+
+    // --- ЛОГИКА АВАТАРА ---
+    if (avatarInput) {
+        avatarInput.addEventListener('change', () => {
+            if (avatarInput.files && avatarInput.files[0]) {
+                const file = avatarInput.files[0];
+                const reader = new FileReader();
+                reader.onload = (e) => { if(e.target) avatarPreview.src = e.target.result as string; };
+                reader.readAsDataURL(file);
+
+                if (uploadTimeout) clearTimeout(uploadTimeout);
+                if (countdownInterval) clearInterval(countdownInterval);
+
+                let seconds = 5;
+                if(timerCount) timerCount.textContent = "5";
+                timerBadge?.classList.remove('hidden');
+                timerBadge?.classList.add('flex');
+
+                countdownInterval = setInterval(() => {
+                    seconds--;
+                    if(timerCount) timerCount.textContent = seconds.toString();
+                    if (seconds <= 0) clearInterval(countdownInterval);
+                }, 1000);
+
+                uploadTimeout = setTimeout(async () => {
+                    timerBadge?.classList.remove('flex');
+                    timerBadge?.classList.add('hidden');
+                    const formData = new FormData();
+                    formData.append('avatar', file);
+                    formData.append('action', 'update-profile');
+                    const res = await sendData(formData);
+                    if (res.success) showToast('📸 Фото обновлено');
+                    else showToast('❌ ' + (res.error || 'Ошибка'), true);
+                }, 5000);
+            }
+        });
+    }
+
+    // --- ЛОГИКА ФОРМЫ (С умными уведомлениями) ---
+    if (profileForm) {
+        profileForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            updateSaveButton(); // Обновляем ссылку на кнопку перед использованием
+
+            // 1. ОПРЕДЕЛЯЕМ, ЧТО ИЗМЕНИЛОСЬ
+            const changes: string[] = [];
+            inputs.forEach(input => {
+                if (input.value !== initialValues[input.name]) {
+                    if (input.name === 'name') changes.push('Имя');
+                    else if (input.name === 'phone') changes.push('Телефон');
+                    else if (input.name === 'bio') changes.push('Инфо "О себе"');
+                }
+            });
+
+            // 2. Блокируем UI
+            if (saveBtn) {
+                const originalText = saveBtn.textContent || saveBtn.innerText;
+                saveBtn.textContent = 'Сохранение...';
+                saveBtn.disabled = true;
+            }
+
+            const formData = new FormData(profileForm);
+            if (!formData.has('action')) formData.append('action', 'update-profile');
+
+            // 3. Отправляем в API
+            const res = await sendData(formData);
+
+            if (saveBtn) {
+                saveBtn.textContent = saveBtn.innerText || 'Сохранить изменения'; // Восстанавливаем исходный текст
+            }
+
+            if (res.success) {
+                // 4. ГЕНЕРИРУЕМ СООБЩЕНИЕ
+                let successMsg = '✅ Данные сохранены';
+
+                if (changes.length === 1) {
+                    if (changes[0] === 'Имя') successMsg = '✅ Имя обновлено';
+                    else if (changes[0] === 'Телефон') successMsg = '✅ Телефон сохранен';
+                    else if (changes[0].includes('О себе')) successMsg = '✅ Информация о себе обновлена';
+                } else if (changes.length > 1) {
+                    successMsg = `✅ Обновлено: ${changes.join(', ')}`;
+                }
+
+                showToast(successMsg);
+
+                // Обновляем "начальные" значения на новые
+                inputs.forEach(input => { initialValues[input.name] = input.value; });
+                checkChanges();
+            } else {
+                showToast('❌ ' + (res.error || 'Ошибка сохранения'), true);
+                checkChanges();
+            }
+        });
+    }
+</script>

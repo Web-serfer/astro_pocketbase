@@ -1,0 +1,75 @@
+---
+interface Props {
+  message: string;
+  type?: 'success' | 'error' | 'info' | 'warning';
+  duration?: number; // Продолжительность показа в миллисекундах
+}
+
+const {
+  message,
+  type = 'info',
+  duration = 5000
+} = Astro.props;
+
+// Определяем стили в зависимости от типа уведомления
+const typeStyles = {
+  success: 'bg-green-600 text-white',
+  error: 'bg-red-600 text-white',
+  info: 'bg-blue-600 text-white',
+  warning: 'bg-yellow-500 text-gray-800'
+};
+
+const style = typeStyles[type];
+---
+
+<div
+  class={`toast fixed top-6 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-xl flex items-center gap-3 text-white transition-all duration-500 opacity-0 translate-y-[-20px] ${style}`}
+  data-toast
+  data-duration={duration.toString()}
+  style="max-width: 500px;"
+>
+  <span class="font-medium">{message}</span>
+  <button
+    class="ml-2 text-xl font-bold cursor-pointer close-toast hover:opacity-70"
+    style="line-height: 1;"
+    onclick="this.closest('[data-toast]').classList.add('opacity-0', 'translate-y-[-20px]');
+             setTimeout(() => { this.closest('[data-toast]').remove(); }, 300);"
+  >&times;</button>
+</div>
+
+<script>
+  // Анимация появления
+  document.addEventListener('DOMContentLoaded', function() {
+    const toast = document.querySelector('[data-toast]');
+    if (toast) {
+      // Небольшая задержка перед анимацией появления
+      setTimeout(() => {
+        toast.classList.remove('opacity-0', 'translate-y-[-20px]');
+      }, 100);
+
+      // Автоматическое удаление через заданное время
+      const duration = parseInt(toast.getAttribute('data-duration')) || 5000;
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-[-20px]');
+        setTimeout(() => {
+          if (toast.parentNode) {
+            toast.parentNode.removeChild(toast);
+          }
+        }, 300);
+      }, duration);
+    }
+  });
+</script>
+
+<style>
+  @keyframes fadeInDown {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -20px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+</style>

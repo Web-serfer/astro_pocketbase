@@ -1,0 +1,7 @@
+# Configuration for Bun
+# Use Bun as the package manager
+
+# Set default Bun settings
+[install]
+# Use exact versions for reproducible builds
+exact = true

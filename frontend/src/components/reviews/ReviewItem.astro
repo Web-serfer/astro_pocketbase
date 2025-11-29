@@ -1,0 +1,31 @@
+---
+interface Props {
+  review: {
+    id: string;
+    title: string;
+    content: string;
+    rating: number;
+    author: string;
+    createdAt: string;
+  };
+}
+
+const { review } = Astro.props;
+---
+
+<div class="bg-white p-6 rounded-lg shadow-md mb-4">
+  <div class="flex justify-between items-start">
+    <h3 class="text-lg font-semibold text-gray-800">{review.title}</h3>
+    <div class="flex text-yellow-500">
+      {'★'.repeat(review.rating)}
+      {'☆'.repeat(5 - review.rating)}
+    </div>
+  </div>
+  
+  <p class="text-gray-600 mt-2">{review.content}</p>
+  
+  <div class="mt-4 text-sm text-gray-500 flex justify-between">
+    <span>Автор: {review.author}</span>
+    <span>{new Date(review.createdAt).toLocaleDateString('ru-RU')}</span>
+  </div>
+</div>

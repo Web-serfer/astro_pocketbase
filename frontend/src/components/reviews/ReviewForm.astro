@@ -1,0 +1,93 @@
+---
+// Props для формы отзыва
+interface Props {
+  onSubmit: (review: { title: string; content: string; rating: number }) => void;
+}
+
+const handleSubmit = async (event: SubmitEvent) => {
+  event.preventDefault();
+  const form = event.target as HTMLFormElement;
+  const formData = new FormData(form);
+  
+  const title = formData.get('title') as string;
+  const content = formData.get('content') as string;
+  const rating = parseInt(formData.get('rating') as string);
+  
+  // Вызываем переданную функцию onSubmit
+  onSubmit({ title, content, rating });
+  
+  // Очищаем форму
+  form.reset();
+};
+---
+
+<form class="bg-white p-6 rounded-lg shadow-md" onsubmit={async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const formData = new FormData(form);
+
+  const title = formData.get('title');
+  const content = formData.get('content');
+  const rating = formData.get('rating');
+
+  // Вызываем переданную асинхронную функцию onSubmit
+  await onSubmit({ title, content, rating });
+
+  // Очищаем форму
+  form.reset();
+}}>
+  <div class="mb-4">
+    <label for="title" class="block text-gray-700 font-medium mb-2">Заголовок</label>
+    <input
+      type="text"
+      id="title"
+      name="title"
+      required
+      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+      placeholder="Краткое описание отзыва"
+    />
+  </div>
+
+  <div class="mb-4">
+    <label for="content" class="block text-gray-700 font-medium mb-2">Отзыв</label>
+    <textarea
+      id="content"
+      name="content"
+      required
+      rows="4"
+      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+      placeholder="Ваш подробный отзыв"
+    ></textarea>
+  </div>
+
+  <div class="mb-4">
+    <label class="block text-gray-700 font-medium mb-2">Оценка</label>
+    <div class="flex space-x-1">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <div class="radio-star">
+          <input
+            type="radio"
+            id={`rating-${star}`}
+            name="rating"
+            value={star}
+            required
+            class="sr-only"
+          />
+          <label
+            for={`rating-${star}`}
+            class="cursor-pointer text-2xl hover:text-yellow-500"
+          >
+            ★
+          </label>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <button
+    type="submit"
+    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition-colors shadow-md hover:shadow-lg hover:cursor-pointer"
+  >
+    Опубликовать отзыв
+  </button>
+</form>

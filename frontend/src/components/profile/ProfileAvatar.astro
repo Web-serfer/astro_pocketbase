@@ -1,0 +1,126 @@
+---
+const { user, pbUrl } = Astro.props;
+
+// Логика URL
+let avatarUrl = '';
+const hasAvatar = user.avatar && user.avatar.length > 0;
+if (hasAvatar) {
+    avatarUrl = `${pbUrl}/api/files/${user.collectionId}/${user.id}/${user.avatar}?thumb=300x300`;
+} else {
+    avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || user.email)}&background=random&color=fff&size=256`;
+}
+---
+
+<div class="relative z-10 group w-40 h-40">
+    <!-- КНОПКА УДАЛЕНИЯ -->
+    {hasAvatar && (
+            <button
+                    type="button"
+                    id="btn-delete-avatar"
+                    class="absolute top-0 right-0 z-30 opacity-0 group-hover:opacity-100 transition-all duration-300 bg-red-500 hover:bg-red-600 text-white w-8 h-8 rounded-full border-2 border-white shadow-md flex items-center justify-center transform hover:scale-110"
+                    title="Удалить фото"
+            >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+    )}
+
+    <!-- ИНТЕРАКТИВНОЕ ФОТО -->
+    <label class="block w-full h-full relative cursor-pointer rounded-full border-[6px] border-white shadow-xl bg-white overflow-hidden group-hover:border-blue-100 transition-colors">
+        <img
+                id="avatar-preview"
+                src={avatarUrl}
+                alt="Profile"
+                class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
+
+        <!-- Оверлей -->
+        <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center text-white backdrop-blur-[2px]">
+            <svg class="w-8 h-8 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            <span class="text-xs font-semibold uppercase tracking-wider">Сменить</span>
+        </div>
+
+        <!-- ТАЙМЕР -->
+        <div id="upload-timer-badge" class="absolute inset-0 bg-blue-600/90 hidden flex-col items-center justify-center text-white z-40">
+            <span class="text-2xl font-bold" id="timer-count">5</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest mt-1">Сохранение</span>
+            <svg class="animate-spin h-5 w-5 text-white mt-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+        </div>
+
+        <input type="file" id="avatar-input" class="hidden" accept="image/*">
+    </label>
+</div>
+
+<script>
+    // Логика Аватара
+    const avatarInput = document.getElementById('avatar-input') as HTMLInputElement;
+    const avatarPreview = document.getElementById('avatar-preview') as HTMLImageElement;
+    const deleteBtn = document.getElementById('btn-delete-avatar');
+    const timerBadge = document.getElementById('upload-timer-badge');
+    const timerCount = document.getElementById('timer-count');
+
+    // Функция уведомления (вызываем из глобальной области или передаем событие)
+    const dispatchToast = (msg, isErr) => window.dispatchEvent(new CustomEvent('show-toast', { detail: { text: msg, error: isErr } }));
+
+    // 1. УДАЛЕНИЕ
+    if (deleteBtn) {
+        deleteBtn.addEventListener('click', async () => {
+            if(!confirm('Удалить фото?')) return;
+
+            const formData = new FormData();
+            formData.append('action', 'delete-avatar');
+
+            try {
+                const res = await fetch(window.location.href, { method: 'POST', body: formData });
+                if(res.ok) window.location.reload();
+            } catch(e) { console.error(e); }
+        });
+    }
+
+    // 2. ЗАГРУЗКА С ТАЙМЕРОМ
+    let uploadTimeout, countdownInterval, secondsLeft = 5;
+
+    if (avatarInput && avatarPreview) {
+        avatarInput.addEventListener('change', () => {
+            if (avatarInput.files && avatarInput.files[0]) {
+                const file = avatarInput.files[0];
+
+                // Превью
+                const reader = new FileReader();
+                reader.onload = (e) => { if(e.target) avatarPreview.src = e.target.result as string; };
+                reader.readAsDataURL(file);
+
+                // Сброс
+                if (uploadTimeout) clearTimeout(uploadTimeout);
+                if (countdownInterval) clearInterval(countdownInterval);
+
+                // UI Таймера
+                secondsLeft = 5;
+                if(timerCount) timerCount.textContent = "5";
+                timerBadge?.classList.remove('hidden');
+                timerBadge?.classList.add('flex');
+
+                // Обратный отсчет
+                countdownInterval = setInterval(() => {
+                    secondsLeft--;
+                    if(timerCount) timerCount.textContent = secondsLeft.toString();
+                    if (secondsLeft <= 0) clearInterval(countdownInterval);
+                }, 1000);
+
+                // Отправка
+                uploadTimeout = setTimeout(async () => {
+                    timerBadge?.classList.add('hidden');
+                    const formData = new FormData();
+                    formData.append('avatar', file);
+                    formData.append('action', 'upload-avatar-ajax');
+
+                    try {
+                        const res = await fetch(window.location.href, { method: 'POST', body: formData });
+                        const json = await res.json();
+                        if(json.success) dispatchToast('📸 Аватар обновлен!');
+                        else dispatchToast('Ошибка загрузки', true);
+                    } catch(e) { dispatchToast('Ошибка сети', true); }
+                }, 5000);
+            }
+        });
+    }
+</script>
